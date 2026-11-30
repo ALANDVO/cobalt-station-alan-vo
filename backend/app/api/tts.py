@@ -19,47 +19,41 @@ router = APIRouter(prefix="/api/v1/tts", tags=["tts"])
                 "Optional voice cloning with reference audio (base64) or stored voice profile ID.",
 )
 async def synthesize(
-    text: str,
-    language: str = "en",
-    speaker_wav: Optional[str] = None,
-    voice_id: Optional[str] = Query(default=None, description="Voice profile ID for cloning"),
-    speed: float = 1.0,
+    request: TTSRequest,
 ):
     """Synthesize speech, supporting both raw reference audio and stored voice profiles."""
     try:
         # If voice_id is provided, use the stored voice profile
-        if voice_id:
-            profile = get_voice_profile(voice_id)
+        if request.voice_id:
+            profile = get_voice_profile(request.voice_id)
             if profile is None:
                 raise HTTPException(
                     status_code=status.HTTP_404_NOT_FOUND,
-                    detail=f"Voice profile {voice_id} not found",
+                    detail=f"Voice profile {request.voice_id} not found",
                 )
             # Build a TTSRequest using the stored voice's reference audio
-            from app.models.tts import TTSRequest as TTSReq
-            request = TTSReq(
-                text=text,
-                language=language,
+            synth_request = TTSRequest(
+                text=request.text,
+                language=request.language,
                 speaker_wav=profile.reference_audio_b64,
-                speed=speed,
+                speed=request.speed,
             )
             # Synthesize using the voice profile's reference audio
             return synthesize_with_voice(
-                text=text,
-                language=language,
-                voice_id=voice_id,
-                speed=speed,
+                text=synth_request.text,
+                language=synth_request.language,
+                voice_id=request.voice_id,
+                speed=synth_request.speed,
             )
         
         # Default path: use speaker_wav if provided, otherwise synthesize without reference
-        from app.models.tts import TTSRequest as TTSReq
-        request = TTSReq(
-            text=text,
-            language=language,
-            speaker_wav=speaker_wav,
-            speed=speed,
+        synth_request = TTSRequest(
+            text=request.text,
+            language=request.language,
+            speaker_wav=request.speaker_wav,
+            speed=request.speed,
         )
-        return get_tts_service().synthesize(request)
+        return get_tts_service().synthesize(synth_request)
     except HTTPException:
         raise
     except RuntimeError as e:
